@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Switch Konfigurátor</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 16px;
+      gap: 24px;
+    }
+
+    .title {
+      text-align: center;
+    }
+    .title h1 { font-size: 1.6rem; font-weight: 700; }
+    .title p  { color: #8b949e; font-size: .9rem; margin-top: 4px; }
+
+    /* ── Nagy gomb ── */
+    #runBtn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 260px;
+      padding: 18px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #238636, #1f6feb);
+      color: #fff;
+      font-family: 'Inter', sans-serif;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 30px rgba(56,139,253,.3);
+      transition: transform .15s, opacity .2s;
+    }
+    #runBtn:hover   { transform: translateY(-2px); opacity: .92; }
+    #runBtn:active  { transform: translateY(0); }
+    #runBtn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      display: none;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #runBtn.loading .spinner { display: block; }
+
+    /* ── Banner ── */
+    #banner {
+      border-radius: 10px;
+      padding: 14px 22px;
+      font-weight: 600;
+      font-size: .92rem;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      max-width: 520px;
+      width: 100%;
+      text-align: center;
+      justify-content: center;
+    }
+    #banner.ok    { background: rgba(63,185,80,.12); border: 1px solid rgba(63,185,80,.4); color: #3fb950; display: flex; }
+    #banner.error { background: rgba(218,54,51,.12);  border: 1px solid rgba(218,54,51,.4);  color: #f85149; display: flex; }
+
+    /* ── Log panel ── */
+    #log {
+      background: #010409;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 18px;
+      width: 100%;
+      max-width: 640px;
+      min-height: 180px;
+      max-height: 420px;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .78rem;
+      line-height: 1.8;
+      display: none;
+    }
+    #log.visible { display: block; }
+    .l-info { color: #8b949e; }
+    .l-ok   { color: #3fb950; font-weight: 600; }
+    .l-err  { color: #f85149; font-weight: 600; }
+    .l-out  { color: #79c0ff; }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+
+    .hint {
+      font-size: .75rem;
+      color: #484f58;
+      text-align: center;
+    }
+    .hint code {
+      background: #161b22;
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: #8b949e;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="title">
+    <h1>🔧 Switch Konfigurátor</h1>
+    <p>Nyomd meg a gombot – a switch automatikusan konfigurálódik</p>
+  </div>
+
+  <button id="runBtn" onclick="run()">
+    <div class="spinner"></div>
+    <span id="label">⚡ Konfigurálás</span>
+  </button>
+
+  <div id="banner"></div>
+  <div id="log"></div>
+
+  <p class="hint">A háttérben futnia kell: <code>python app.py</code></p>
+
+<script>
+  async function run() {
+    const btn = document.getElementById('runBtn');
+    btn.classList.add('loading');
+    btn.disabled = true;
+    document.getElementById('label').textContent = 'Fut...';
+    hideBanner();
+    clearLog();
+
+    addLog('▶ Konfigurálás indítása...', 'info');
+
+    try {
+      const res  = await fetch('/api/run', { method: 'POST' });
+      const data = await res.json();
+
+      data.output?.split('\n').forEach(line => {
+        if (!line.trim()) return;
+        const u = line.toUpperCase();
+        let cls = 'out';
+        if (u.includes('[INFO]'))                       cls = 'info';
+        if (u.includes('[SIKER]'))                      cls = 'ok';
+        if (u.includes('[ERROR]') || u.includes('HIBA'))cls = 'err';
+        addLog(line, cls);
+      });
+
+      data.success
+        ? showBanner('ok',    '✅ Switch sikeresen konfigurálva!')
+        : showBanner('error', '❌ ' + (data.output?.split('\n').reverse().find(l=>l.includes('[ERROR]')) || 'Hiba történt'));
+
+    } catch {
+      addLog('[ERROR] Flask szerver nem elérhető!', 'err');
+      addLog('[INFO]  Indítsd el: python app.py', 'info');
+      showBanner('error', '❌ A Python szerver nem fut! Indítsd el: python app.py');
+    } finally {
+      btn.classList.remove('loading');
+      btn.disabled = false;
+      document.getElementById('label').textContent = '⚡ Konfigurálás';
+    }
+  }
+
+  function showBanner(t, m) {
+    const b = document.getElementById('banner');
+    b.className = t; b.textContent = m;
+  }
+  function hideBanner() { document.getElementById('banner').className = ''; }
+
+  function addLog(text, cls) {
+    const el = document.getElementById('log');
+    el.classList.add('visible');
+    const d = document.createElement('div');
+    d.className = 'l-' + cls;
+    d.textContent = text;
+    el.appendChild(d);
+    el.scrollTop = el.scrollHeight;
+  }
+  function clearLog() {
+    const el = document.getElementById('log');
+    el.innerHTML = '';
+    el.classList.remove('visible');
+  }
+</script>
+</body>
+</html>
